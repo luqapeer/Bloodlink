@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const path = require('path');
 const fs = require('fs');
 const sqlite3 = require('sqlite3').verbose();
+const rateLimit = require('express-rate-limit');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -27,12 +28,33 @@ if (process.env.NODE_ENV === 'production' && !process.env.BLOODLINK_ENCRYPTION_K
 
 const CAPTCHA_TTL_MS = 5 * 60 * 1000;
 const captchaStore = new Map();
-const requestRateStore = new Map();
-const authRateStore = new Map();
-const sensitiveActionRateStore = new Map();
 
 app.use(express.json({ limit: '1mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
+
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many authentication attempts. Please try later.' }
+});
+
+const requestCreateLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Rate limit exceeded. Max 5 requests per hour per IP.' }
+});
+
+const sensitiveLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many requests. Please try later.' }
+});
 
 const run = (sql, params = []) =>
   new Promise((resolve, reject) => {
@@ -140,42 +162,6 @@ function verifyCaptcha(captchaId, captchaAnswer) {
   if (!item || item.expiresAt < Date.now()) return false;
   captchaStore.delete(captchaId);
   return String(captchaAnswer).trim() === item.answer;
-}
-
-function checkRequestRateLimit(ip) {
-  const now = Date.now();
-  const oneHourAgo = now - 60 * 60 * 1000;
-  const key = ip || 'unknown';
-  const entries = (requestRateStore.get(key) || []).filter((t) => t > oneHourAgo);
-  if (entries.length >= 5) return false;
-  entries.push(now);
-  requestRateStore.set(key, entries);
-  return true;
-}
-
-function checkRateLimit(store, key, max, windowMs) {
-  const now = Date.now();
-  const cutoff = now - windowMs;
-  const entries = (store.get(key) || []).filter((t) => t > cutoff);
-  if (entries.length >= max) return false;
-  entries.push(now);
-  store.set(key, entries);
-  return true;
-}
-
-function limitAuth(req, res, next) {
-  if (!checkRateLimit(authRateStore, req.ip || 'unknown', 15, 15 * 60 * 1000)) {
-    return res.status(429).json({ error: 'Too many authentication attempts. Please try later.' });
-  }
-  return next();
-}
-
-function limitSensitive(req, res, next) {
-  const key = `${req.ip || 'unknown'}:${req.path}`;
-  if (!checkRateLimit(sensitiveActionRateStore, key, 30, 60 * 60 * 1000)) {
-    return res.status(429).json({ error: 'Too many requests. Please try later.' });
-  }
-  return next();
 }
 
 async function auth(req, res, next) {
@@ -311,7 +297,7 @@ app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'BloodLink P
 
 app.get('/api/captcha', (_req, res) => res.json(createCaptcha()));
 
-app.post('/api/auth/signup', limitAuth, async (req, res) => {
+app.post('/api/auth/signup', authLimiter, async (req, res) => {
   try {
     const { fullName, email, phone, password, role, captchaId, captchaAnswer } = req.body;
     if (!verifyCaptcha(captchaId, captchaAnswer)) return res.status(400).json({ error: 'Invalid CAPTCHA' });
@@ -331,7 +317,7 @@ app.post('/api/auth/signup', limitAuth, async (req, res) => {
   }
 });
 
-app.post('/api/auth/signin', limitAuth, async (req, res) => {
+app.post('/api/auth/signin', authLimiter, async (req, res) => {
   try {
     const { email, password } = req.body;
     const user = await get('SELECT * FROM users WHERE email = ?', [String(email || '').toLowerCase()]);
@@ -526,12 +512,8 @@ async function notifyMatchingDonors(requestId) {
   }
 }
 
-app.post('/api/requests', auth, requireRole('requester', 'admin'), async (req, res) => {
+app.post('/api/requests', auth, requireRole('requester', 'admin'), requestCreateLimiter, async (req, res) => {
   try {
-    if (!checkRequestRateLimit(req.ip)) {
-      return res.status(429).json({ error: 'Rate limit exceeded. Max 5 requests per hour per IP.' });
-    }
-
     const {
       requesterName,
       requesterPhone,
@@ -621,7 +603,7 @@ app.get('/api/requests/:requestId/matches', auth, requireRole('requester', 'admi
   res.json({ requestId, donors: result });
 });
 
-app.post('/api/requests/:requestId/contact/:donorId', auth, requireRole('requester', 'admin'), limitSensitive, async (req, res) => {
+app.post('/api/requests/:requestId/contact/:donorId', auth, requireRole('requester', 'admin'), sensitiveLimiter, async (req, res) => {
   const donor = await get('SELECT donor_id, full_name, phone, area_locality FROM donors_table WHERE donor_id = ?', [req.params.donorId]);
   if (!donor) return res.status(404).json({ error: 'Donor not found' });
   const fullPhone = decryptText(donor.phone);
@@ -722,7 +704,7 @@ app.post('/api/admin/broadcast', auth, requireRole('admin'), async (req, res) =>
   res.json({ message: 'Broadcast sent', recipients: donors.length });
 });
 
-app.get('/api/admin/export.csv', auth, requireRole('admin'), limitSensitive, async (_req, res) => {
+app.get('/api/admin/export.csv', auth, requireRole('admin'), sensitiveLimiter, async (_req, res) => {
   const rows = await all('SELECT request_id, patient_name, patient_blood_group, city, urgency_level, status, request_timestamp FROM requests_table');
   const csvEscape = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
   const csv = ['request_id,patient_name,patient_blood_group,city,urgency_level,status,request_timestamp']
@@ -753,7 +735,7 @@ app.get('/api/compatibility/:bloodGroup', (req, res) => {
   res.json({ bloodGroup, compatibleDonors: chart[bloodGroup] || [] });
 });
 
-app.use((_req, res) => {
+app.use(sensitiveLimiter, (_req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 

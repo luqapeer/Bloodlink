@@ -5,9 +5,7 @@ BloodLink Pakistan is a web-based blood donation platform that connects donors w
 ## Implemented MVP (Phase 1 + requested auth/admin)
 
 - Donor and requester **signup/signin** authentication
-- Built-in **admin portal** account:
-  - Email: `luqmanalikhan887@gmail.com`
-  - Password: `Luqman@162`
+- Built-in **admin portal** account seeded from backend configuration
 - Donor registration with validation:
   - Pakistani phone format (`03XX-XXXXXXX`)
   - Age 18-60
@@ -59,6 +57,7 @@ Open: `http://localhost:3000`
 1. Deploy on any Node-compatible host (Render, Railway, VPS, etc.).
 2. Set environment variable:
    - `BLOODLINK_ENCRYPTION_KEY` (strong random secret)
+   - `BLOODLINK_ADMIN_EMAIL` and `BLOODLINK_ADMIN_PASSWORD` (optional override)
 3. Ensure HTTPS termination at hosting/proxy layer.
 4. Configure real providers by replacing mock notification handling with:
    - WhatsApp Business API
