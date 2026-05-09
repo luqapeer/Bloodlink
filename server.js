@@ -14,11 +14,22 @@ if (!fs.existsSync(path.dirname(DB_PATH))) {
 
 const db = new sqlite3.Database(DB_PATH);
 
-const KEY = crypto.createHash('sha256').update(process.env.BLOODLINK_ENCRYPTION_KEY || 'bloodlink-dev-key-change-me').digest();
+const KEY = crypto
+  .createHash('sha256')
+  .update(process.env.BLOODLINK_ENCRYPTION_KEY || 'bloodlink-dev-key-change-me')
+  .digest();
+const PAKISTAN_PHONE_LENGTH = 11;
+const ADMIN_EMAIL = process.env.BLOODLINK_ADMIN_EMAIL || 'luqmanalikhan887@gmail.com';
+const ADMIN_PASSWORD = process.env.BLOODLINK_ADMIN_PASSWORD || 'Luqman@162';
+if (process.env.NODE_ENV === 'production' && !process.env.BLOODLINK_ENCRYPTION_KEY) {
+  throw new Error('BLOODLINK_ENCRYPTION_KEY must be set in production.');
+}
 
 const CAPTCHA_TTL_MS = 5 * 60 * 1000;
 const captchaStore = new Map();
 const requestRateStore = new Map();
+const authRateStore = new Map();
+const sensitiveActionRateStore = new Map();
 
 app.use(express.json({ limit: '1mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
@@ -105,7 +116,7 @@ function isEligibleLastDonation(lastDonationDate) {
 function maskPhone(phone) {
   const normalized = normalizePhone(phone) || phone;
   const digits = normalized.replace(/-/g, '');
-  if (digits.length < 11) return '03XX-XXX***';
+  if (digits.length < PAKISTAN_PHONE_LENGTH) return '03XX-XXX***';
   return `${digits.slice(0, 4)}-XXX${digits.slice(-3)}`;
 }
 
@@ -140,6 +151,31 @@ function checkRequestRateLimit(ip) {
   entries.push(now);
   requestRateStore.set(key, entries);
   return true;
+}
+
+function checkRateLimit(store, key, max, windowMs) {
+  const now = Date.now();
+  const cutoff = now - windowMs;
+  const entries = (store.get(key) || []).filter((t) => t > cutoff);
+  if (entries.length >= max) return false;
+  entries.push(now);
+  store.set(key, entries);
+  return true;
+}
+
+function limitAuth(req, res, next) {
+  if (!checkRateLimit(authRateStore, req.ip || 'unknown', 15, 15 * 60 * 1000)) {
+    return res.status(429).json({ error: 'Too many authentication attempts. Please try later.' });
+  }
+  return next();
+}
+
+function limitSensitive(req, res, next) {
+  const key = `${req.ip || 'unknown'}:${req.path}`;
+  if (!checkRateLimit(sensitiveActionRateStore, key, 30, 60 * 60 * 1000)) {
+    return res.status(429).json({ error: 'Too many requests. Please try later.' });
+  }
+  return next();
 }
 
 async function auth(req, res, next) {
@@ -262,12 +298,11 @@ async function initDb() {
     delivery_status TEXT DEFAULT 'sent'
   )`);
 
-  const adminEmail = 'luqmanalikhan887@gmail.com';
-  const existing = await get('SELECT id FROM users WHERE email = ?', [adminEmail]);
+  const existing = await get('SELECT id FROM users WHERE email = ?', [ADMIN_EMAIL]);
   if (!existing) {
     await run(
       'INSERT INTO users (full_name, email, phone_encrypted, password_hash, role) VALUES (?, ?, ?, ?, ?)',
-      ['BloodLink Admin', adminEmail, encryptText('0300-0000000'), hashPassword('Luqman@162'), 'admin']
+      ['BloodLink Admin', ADMIN_EMAIL, encryptText('0300-0000000'), hashPassword(ADMIN_PASSWORD), 'admin']
     );
   }
 }
@@ -276,7 +311,7 @@ app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'BloodLink P
 
 app.get('/api/captcha', (_req, res) => res.json(createCaptcha()));
 
-app.post('/api/auth/signup', async (req, res) => {
+app.post('/api/auth/signup', limitAuth, async (req, res) => {
   try {
     const { fullName, email, phone, password, role, captchaId, captchaAnswer } = req.body;
     if (!verifyCaptcha(captchaId, captchaAnswer)) return res.status(400).json({ error: 'Invalid CAPTCHA' });
@@ -296,7 +331,7 @@ app.post('/api/auth/signup', async (req, res) => {
   }
 });
 
-app.post('/api/auth/signin', async (req, res) => {
+app.post('/api/auth/signin', limitAuth, async (req, res) => {
   try {
     const { email, password } = req.body;
     const user = await get('SELECT * FROM users WHERE email = ?', [String(email || '').toLowerCase()]);
@@ -568,7 +603,15 @@ app.get('/api/requests/:requestId/matches', auth, requireRole('requester', 'admi
   const matches = await findMatchingDonors(requestId);
   const result = matches.slice(0, 10).map((d) => ({
     donorId: d.donor_id,
-    name: `${d.full_name.split(' ')[0]} ${d.full_name.split(' ')[1]?.[0] || ''}`.trim(),
+    name: (() => {
+      const parts = String(d.full_name || '')
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean);
+      if (parts.length === 0) return 'Donor';
+      if (parts.length === 1) return parts[0];
+      return `${parts[0]} ${parts[1][0]}.`;
+    })(),
     area: d.area_locality,
     city: d.city,
     bloodGroup: d.blood_group,
@@ -578,7 +621,7 @@ app.get('/api/requests/:requestId/matches', auth, requireRole('requester', 'admi
   res.json({ requestId, donors: result });
 });
 
-app.post('/api/requests/:requestId/contact/:donorId', auth, requireRole('requester', 'admin'), async (req, res) => {
+app.post('/api/requests/:requestId/contact/:donorId', auth, requireRole('requester', 'admin'), limitSensitive, async (req, res) => {
   const donor = await get('SELECT donor_id, full_name, phone, area_locality FROM donors_table WHERE donor_id = ?', [req.params.donorId]);
   if (!donor) return res.status(404).json({ error: 'Donor not found' });
   const fullPhone = decryptText(donor.phone);
@@ -679,10 +722,17 @@ app.post('/api/admin/broadcast', auth, requireRole('admin'), async (req, res) =>
   res.json({ message: 'Broadcast sent', recipients: donors.length });
 });
 
-app.get('/api/admin/export.csv', auth, requireRole('admin'), async (_req, res) => {
+app.get('/api/admin/export.csv', auth, requireRole('admin'), limitSensitive, async (_req, res) => {
   const rows = await all('SELECT request_id, patient_name, patient_blood_group, city, urgency_level, status, request_timestamp FROM requests_table');
+  const csvEscape = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
   const csv = ['request_id,patient_name,patient_blood_group,city,urgency_level,status,request_timestamp']
-    .concat(rows.map((r) => `${r.request_id},${r.patient_name},${r.patient_blood_group},${r.city},${r.urgency_level},${r.status},${r.request_timestamp}`))
+    .concat(
+      rows.map((r) =>
+        [r.request_id, r.patient_name, r.patient_blood_group, r.city, r.urgency_level, r.status, r.request_timestamp]
+          .map(csvEscape)
+          .join(',')
+      )
+    )
     .join('\n');
   res.setHeader('Content-Type', 'text/csv');
   res.send(csv);
