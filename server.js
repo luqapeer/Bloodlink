@@ -25,6 +25,12 @@ const ADMIN_PASSWORD = process.env.BLOODLINK_ADMIN_PASSWORD || 'Luqman@162';
 if (process.env.NODE_ENV === 'production' && !process.env.BLOODLINK_ENCRYPTION_KEY) {
   throw new Error('BLOODLINK_ENCRYPTION_KEY must be set in production.');
 }
+if (
+  process.env.NODE_ENV === 'production' &&
+  (!process.env.BLOODLINK_ADMIN_EMAIL || !process.env.BLOODLINK_ADMIN_PASSWORD)
+) {
+  throw new Error('BLOODLINK_ADMIN_EMAIL and BLOODLINK_ADMIN_PASSWORD must be set in production.');
+}
 
 const CAPTCHA_TTL_MS = 5 * 60 * 1000;
 const captchaStore = new Map();
