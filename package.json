@@ -1,0 +1,26 @@
+{
+  "name": "bloodlink",
+  "version": "1.0.0",
+  "description": "A web-based blood donation platform connecting donors with patients in need across Pakistan.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node -e \"console.log('No automated tests configured')\""
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/luqapeer/Bloodlink.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/luqapeer/Bloodlink/issues"
+  },
+  "homepage": "https://github.com/luqapeer/Bloodlink#readme",
+  "dependencies": {
+    "express": "^5.2.1",
+    "sqlite3": "^6.0.1"
+  }
+}
