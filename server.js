@@ -62,6 +62,13 @@ const sensitiveLimiter = rateLimit({
   message: { error: 'Too many requests. Please try later.' }
 });
 
+const frontendLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 1000,
+  standardHeaders: true,
+  legacyHeaders: false
+});
+
 const run = (sql, params = []) =>
   new Promise((resolve, reject) => {
     db.run(sql, params, function cb(err) {
@@ -195,6 +202,7 @@ function requireRole(...roles) {
 }
 
 async function sendNotification({ recipientType, recipientId, message, channel }) {
+  // Mock notification transport for MVP; production should integrate real providers.
   await run(
     'INSERT INTO notifications_log (recipient_type, recipient_id, message_content, channel, sent_timestamp, delivery_status) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, ?)',
     [recipientType, recipientId, message, channel, 'sent']
@@ -741,7 +749,7 @@ app.get('/api/compatibility/:bloodGroup', (req, res) => {
   res.json({ bloodGroup, compatibleDonors: chart[bloodGroup] || [] });
 });
 
-app.use(sensitiveLimiter, (_req, res) => {
+app.use(frontendLimiter, (_req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
