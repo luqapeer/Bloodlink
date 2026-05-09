@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>BloodLink Pakistan</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <h1>BloodLink Pakistan</h1>
+      <div class="lang-switch">
+        <button id="langEn" class="active">English</button>
+        <button id="langUr">اردو</button>
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="hero">
+        <h2 data-i18n="headline">Connecting Hearts, Saving Lives</h2>
+        <p data-i18n="subheadline">Register as a donor or request blood in minutes across Pakistan.</p>
+      </section>
+
+      <section class="card-grid">
+        <article class="card">
+          <h3 data-i18n="auth">Sign In / Sign Up</h3>
+          <form id="signupForm" class="form">
+            <h4 data-i18n="signup">Sign Up</h4>
+            <input name="fullName" placeholder="Full name" required />
+            <input name="email" placeholder="Email" type="email" required />
+            <input name="phone" placeholder="03XX-XXXXXXX" required />
+            <input name="password" placeholder="Password" type="password" required />
+            <select name="role" required>
+              <option value="donor">Donor</option>
+              <option value="requester">Requester</option>
+            </select>
+            <div class="captcha-row">
+              <span id="signupCaptchaQ">Loading...</span>
+              <input name="captchaAnswer" placeholder="Answer" required />
+            </div>
+            <input type="hidden" name="captchaId" />
+            <button type="submit">Create account</button>
+          </form>
+
+          <form id="signinForm" class="form">
+            <h4 data-i18n="signin">Sign In</h4>
+            <input name="email" placeholder="Email" type="email" required />
+            <input name="password" placeholder="Password" type="password" required />
+            <button type="submit">Sign in</button>
+          </form>
+
+          <div class="note">Admin access is configured by backend deployment settings.</div>
+          <div id="authStatus" class="status"></div>
+        </article>
+
+        <article class="card" id="donorCard">
+          <h3>I Want to Donate</h3>
+          <form id="donorForm" class="form">
+            <select name="city" required>
+              <option value="">Select city</option>
+              <option>Karachi</option><option>Lahore</option><option>Islamabad</option><option>Rawalpindi</option>
+              <option>Faisalabad</option><option>Multan</option><option>Peshawar</option><option>Quetta</option><option>Other</option>
+            </select>
+            <input name="areaLocality" placeholder="Area / Locality" required />
+            <select name="bloodGroup" required>
+              <option value="">Blood Group</option>
+              <option>A+</option><option>A-</option><option>B+</option><option>B-</option><option>O+</option><option>O-</option><option>AB+</option><option>AB-</option>
+            </select>
+            <input name="dateOfBirth" type="date" required />
+            <select name="gender"><option>Male</option><option>Female</option><option>Other</option></select>
+            <label><input type="checkbox" name="firstTimeDonor" /> First time donor</label>
+            <input name="lastDonationDate" type="date" />
+            <input name="whatsappNumber" placeholder="WhatsApp (optional)" />
+            <label><input type="checkbox" name="noChronicDisease" required /> No chronic disease</label>
+            <label><input type="checkbox" name="noRecentSurgery" required /> No recent surgery</label>
+            <label><input type="checkbox" name="notPregnant" required /> Not pregnant</label>
+            <label><input type="checkbox" name="noInfectiousDisease" required /> No infectious disease</label>
+            <label><input type="checkbox" name="isAvailable" checked /> Available</label>
+            <label><input type="checkbox" name="emergencyAvailable" /> Available for emergency 24/7</label>
+            <select name="preferredContactTime"><option>Anytime</option><option>Morning</option><option>Afternoon</option><option>Evening</option></select>
+            <button type="submit">Save donor profile</button>
+          </form>
+          <div id="donorStatus" class="status"></div>
+        </article>
+
+        <article class="card" id="requestCard">
+          <h3>I Need Blood</h3>
+          <form id="requestForm" class="form">
+            <input name="requesterName" placeholder="Requester name" required />
+            <input name="requesterPhone" placeholder="03XX-XXXXXXX" required />
+            <input name="patientName" placeholder="Patient name" required />
+            <select name="patientBloodGroup" required>
+              <option value="">Required blood group</option>
+              <option>A+</option><option>A-</option><option>B+</option><option>B-</option><option>O+</option><option>O-</option><option>AB+</option><option>AB-</option>
+            </select>
+            <input name="unitsNeeded" type="number" min="1" max="10" value="1" required />
+            <input name="hospitalName" placeholder="Hospital" required />
+            <input name="hospitalAddress" placeholder="Hospital address" required />
+            <select name="city" required>
+              <option value="">City</option>
+              <option>Karachi</option><option>Lahore</option><option>Islamabad</option><option>Rawalpindi</option>
+              <option>Faisalabad</option><option>Multan</option><option>Peshawar</option><option>Quetta</option><option>Other</option>
+            </select>
+            <select name="urgencyLevel" required><option>Critical</option><option>High</option><option>Normal</option></select>
+            <input name="attendantName" placeholder="Attendant name" />
+            <input name="attendantPhone" placeholder="Attendant phone" />
+            <input name="roomNumber" placeholder="Room / Ward" />
+            <textarea name="notes" placeholder="Additional notes"></textarea>
+            <select name="preferredDonorGender"><option>Any</option><option>Male</option><option>Female</option></select>
+            <div class="captcha-row">
+              <span id="requestCaptchaQ">Loading...</span>
+              <input name="captchaAnswer" placeholder="Answer" required />
+            </div>
+            <input type="hidden" name="captchaId" />
+            <button type="submit">Create blood request</button>
+          </form>
+          <div id="requestStatus" class="status"></div>
+          <div id="matches"></div>
+        </article>
+
+        <article class="card">
+          <h3>Blood Group Compatibility Checker</h3>
+          <form id="compatibilityForm" class="form inline">
+            <select name="bloodGroup" required>
+              <option value="">Select blood group</option>
+              <option>A+</option><option>A-</option><option>B+</option><option>B-</option><option>O+</option><option>O-</option><option>AB+</option><option>AB-</option>
+            </select>
+            <button type="submit">Check</button>
+          </form>
+          <div id="compatibilityResult" class="status"></div>
+        </article>
+      </section>
+
+      <section class="card" id="dashboardCard">
+        <h3>Dashboard</h3>
+        <div id="dashboard"></div>
+      </section>
+
+      <section class="card" id="adminCard">
+        <h3>Admin Portal</h3>
+        <button id="loadAdmin">Load Admin Overview</button>
+        <div id="adminData"></div>
+      </section>
+
+      <section class="card">
+        <h3>Education & Safety</h3>
+        <ul>
+          <li>Donation eligibility criteria (18-60 years, healthy, 3 months gap)</li>
+          <li>Benefits, myths vs facts, pre/post donation care</li>
+          <li>Verify identity at hospital blood bank before donation</li>
+          <li>Platform only connects donors and requesters</li>
+        </ul>
+      </section>
+    </main>
+
+    <footer>
+      BloodLink is a non-profit initiative. Never pay for blood connections.
+    </footer>
+
+    <script src="/app.js"></script>
+  </body>
+</html>
